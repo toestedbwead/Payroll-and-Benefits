@@ -4,9 +4,26 @@ preventDirectViewAccess(__FILE__);
 
 $hmo = $hmoPageData ?? [];
 $settings = $settingsPageData ?? [];
+$escape = static fn (string $value): string => htmlspecialchars($value, ENT_QUOTES, 'UTF-8');
 $section = isset($settingsSection) && is_string($settingsSection) ? $settingsSection : 'organization';
 $organization = $settings['organization'] ?? [];
 $payroll = $settings['payroll'] ?? [];
+$payrollConfiguration = is_array($settings['payrollConfiguration'] ?? null) ? $settings['payrollConfiguration'] : [];
+$payrollConfigurationError = is_string($settings['payrollConfigurationError'] ?? null)
+    ? $settings['payrollConfigurationError']
+    : null;
+$settingsPersistenceError = is_string($settings['settingsPersistenceError'] ?? null)
+    ? $settings['settingsPersistenceError']
+    : null;
+$canEditPayrollConfiguration = $payrollConfigurationError === null && $settingsPersistenceError === null;
+$draftCalculationRates = is_array($payrollConfiguration['draftCalculationRates'] ?? null)
+    ? $payrollConfiguration['draftCalculationRates']
+    : [];
+$draftCalculationRateRules = static function (string $kind) use ($draftCalculationRates): array {
+    return is_array($draftCalculationRates[$kind]['rules'] ?? null)
+        ? $draftCalculationRates[$kind]['rules']
+        : [];
+};
 $compensationPage = $compensationSettingsPageData ?? [];
 $compensationTab = in_array($compensationPage['activeTab'] ?? '', ['structure', 'matrix', 'employees'], true)
     ? $compensationPage['activeTab']
@@ -16,7 +33,6 @@ $structureFormValues = is_array($compensationPage['structureFormValues'] ?? null
     : [];
 $claimsThresholds = $settings['claimsThresholds'] ?? [];
 $workLocations = $settings['workLocations'] ?? [];
-$escape = static fn (string $value): string => htmlspecialchars($value, ENT_QUOTES, 'UTF-8');
 $money = static fn (float|int|string $amount): string => '₱' . number_format((float) $amount, 2);
 $plans = $hmo['plans'] ?? [];
 $flash = $section === 'benefits' ? ($hmo['flash'] ?? null) : ($settings['flash'] ?? null);
@@ -78,8 +94,11 @@ $dependentRatesJson = $escape(json_encode($dependentRatesByTier, JSON_THROW_ON_E
                     </div>
 
                     <?php if (is_array($flash)): ?>
-                        <div role="<?= ($flash['type'] ?? '') === 'success' ? 'status' : 'alert' ?>" class="mt-5 rounded-xl border px-4 py-3 text-sm <?= ($flash['type'] ?? '') === 'success' ? 'border-emerald-200 bg-emerald-50 text-emerald-800' : 'border-rose-200 bg-rose-50 text-rose-800' ?>">
-                            <?= $escape((string) ($flash['message'] ?? '')) ?>
+                        <?php $notice = $flash; require __DIR__ . '/../partials/flash_notice.php'; ?>
+                    <?php endif; ?>
+                    <?php if ($settingsPersistenceError !== null): ?>
+                        <div role="alert" class="mt-4 rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-900">
+                            <strong>Settings are read-only.</strong> <?= $escape($settingsPersistenceError) ?>
                         </div>
                     <?php endif; ?>
 
@@ -104,13 +123,17 @@ $dependentRatesJson = $escape(json_encode($dependentRatesByTier, JSON_THROW_ON_E
                                 <div class="grid gap-5 sm:grid-cols-2">
                                     <label class="text-sm font-medium text-gray-700 sm:col-span-2">Organization name <span class="text-rose-600">*</span><input name="name" maxlength="160" required value="<?= $escape((string) ($organization['name'] ?? '')) ?>" class="mt-1.5 block w-full rounded-lg border border-gray-300 px-3 py-2.5 text-sm"></label>
                                     <label class="text-sm font-medium text-gray-700">Business location <span class="text-rose-600">*</span><input name="business_location" maxlength="120" required value="<?= $escape((string) ($organization['business_location'] ?? '')) ?>" class="mt-1.5 block w-full rounded-lg border border-gray-300 px-3 py-2.5 text-sm"></label>
+                                    <label class="text-sm font-medium text-gray-700 sm:col-span-2">Street address<input name="address" maxlength="255" value="<?= $escape((string) ($organization['address'] ?? '')) ?>" class="mt-1.5 block w-full rounded-lg border border-gray-300 px-3 py-2.5 text-sm"></label>
+                                    <label class="text-sm font-medium text-gray-700">City<input name="city" maxlength="100" value="<?= $escape((string) ($organization['city'] ?? '')) ?>" class="mt-1.5 block w-full rounded-lg border border-gray-300 px-3 py-2.5 text-sm"></label>
+                                    <label class="text-sm font-medium text-gray-700">Province<input name="province" maxlength="100" value="<?= $escape((string) ($organization['province'] ?? '')) ?>" class="mt-1.5 block w-full rounded-lg border border-gray-300 px-3 py-2.5 text-sm"></label>
+                                    <label class="text-sm font-medium text-gray-700">Postal code<input name="postal_code" maxlength="20" value="<?= $escape((string) ($organization['postal_code'] ?? '')) ?>" class="mt-1.5 block w-full rounded-lg border border-gray-300 px-3 py-2.5 text-sm"></label>
                                     <label class="text-sm font-medium text-gray-700">Industry<input name="industry" maxlength="120" value="<?= $escape((string) ($organization['industry'] ?? '')) ?>" class="mt-1.5 block w-full rounded-lg border border-gray-300 px-3 py-2.5 text-sm"></label>
                                     <label class="text-sm font-medium text-gray-700">Tax ID<input name="tax_id" maxlength="80" value="<?= $escape((string) ($organization['tax_id'] ?? '')) ?>" class="mt-1.5 block w-full rounded-lg border border-gray-300 px-3 py-2.5 text-sm"></label>
                                     <label class="text-sm font-medium text-gray-700">Contact email<input name="email" type="email" maxlength="254" value="<?= $escape((string) ($organization['email'] ?? '')) ?>" class="mt-1.5 block w-full rounded-lg border border-gray-300 px-3 py-2.5 text-sm"></label>
                                     <label class="text-sm font-medium text-gray-700">Contact phone<input name="phone" maxlength="40" value="<?= $escape((string) ($organization['phone'] ?? '')) ?>" class="mt-1.5 block w-full rounded-lg border border-gray-300 px-3 py-2.5 text-sm"></label>
                                     <label class="text-sm font-medium text-gray-700">Date format<select name="date_format" class="mt-1.5 block w-full rounded-lg border border-gray-300 px-3 py-2.5 text-sm"><?php foreach (['Y-m-d' => 'YYYY-MM-DD', 'm/d/Y' => 'MM/DD/YYYY', 'd/m/Y' => 'DD/MM/YYYY'] as $value => $label): ?><option value="<?= $value ?>" <?= ($organization['date_format'] ?? 'Y-m-d') === $value ? 'selected' : '' ?>><?= $label ?></option><?php endforeach; ?></select></label>
                                 </div>
-                                <div class="mt-6 flex justify-end"><button type="submit" class="rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-700">Save organization</button></div>
+                                <div class="mt-6 flex justify-end"><button type="submit" <?= $settingsPersistenceError === null ? '' : 'disabled' ?> class="rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50">Save organization</button></div>
                             </form>
                         <?php elseif ($section === 'work_locations'): ?>
                             <section class="mt-6 grid gap-5 xl:grid-cols-[minmax(18rem,0.8fr)_minmax(0,1.2fr)]">
@@ -174,25 +197,169 @@ $dependentRatesJson = $escape(json_encode($dependentRatesByTier, JSON_THROW_ON_E
                                 <div class="flex justify-end border-t border-gray-100 bg-gray-50 px-5 py-4"><button type="submit" class="rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-700">Save claims settings</button></div>
                             </form>
                         <?php elseif ($section === 'payroll'): ?>
-                            <form method="post" action="index.php?page=settings&amp;section=payroll&amp;return_to=<?= rawurlencode($returnPage) ?>" class="mt-6 max-w-3xl rounded-2xl border border-gray-200 bg-white p-5 shadow-sm sm:p-7">
+                            <?php if ($payrollConfigurationError !== null): ?>
+                                <div role="note" class="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
+                                    <strong>Saving settings is temporarily unavailable.</strong> <?= $escape($payrollConfigurationError) ?>
+                                </div>
+                            <?php endif; ?>
+                            <?php
+                                $sssRules = $draftCalculationRateRules('sss');
+                                $philhealthRules = $draftCalculationRateRules('philhealth');
+                                $pagibigRules = $draftCalculationRateRules('pagibig');
+                                $semiMonthlyTaxRules = $draftCalculationRateRules('tax_semi_monthly');
+                                $monthlyTaxRules = $draftCalculationRateRules('tax_monthly');
+                                $workPolicy = is_array($payrollConfiguration['defaults']['work'] ?? null)
+                                    ? $payrollConfiguration['defaults']['work']
+                                    : [];
+                                $overtimeRates = is_array($workPolicy['overtime_rates'] ?? null)
+                                    ? $workPolicy['overtime_rates']
+                                    : [];
+                                $formatPercent = static fn (mixed $value): string => number_format((float) $value, 2) . '%';
+                                $formatMoney = static fn (mixed $value): string => '₱' . number_format((float) $value, 2);
+                                $formatTaxBrackets = static function (array $rules) use ($formatMoney, $formatPercent, $escape): string {
+                                    $brackets = is_array($rules['brackets'] ?? null) ? $rules['brackets'] : [];
+                                    $rows = [];
+                                    foreach ($brackets as $bracket) {
+                                        if (!is_array($bracket)) {
+                                            continue;
+                                        }
+                                        $limit = is_numeric($bracket['to'] ?? null)
+                                            ? ' to ' . $formatMoney($bracket['to'])
+                                            : ' and above';
+                                        $rows[] = '<li>' . $escape($formatMoney($bracket['from'] ?? 0) . $limit)
+                                            . ': ' . $escape($formatMoney($bracket['fixed'] ?? 0))
+                                            . ' + ' . $escape($formatPercent($bracket['rate'] ?? 0)) . ' of excess</li>';
+                                    }
+                                    return '<ul class="mt-2 list-disc space-y-1 pl-5">' . implode('', $rows) . '</ul>';
+                                };
+                            ?>
+                            <section class="mt-5 rounded-2xl border border-gray-200 bg-white p-5 shadow-sm sm:p-7">
+                                <div class="flex flex-wrap items-start justify-between gap-3">
+                                    <div>
+                                        <h3 class="font-semibold text-gray-900">Rates and policies used for draft calculations</h3>
+                                        <p class="mt-1 text-sm text-gray-500">These are the built-in calculation values; saved version drafts below are not active.</p>
+                                    </div>
+                                    <a href="index.php?page=settings&amp;section=organization&amp;return_to=<?= rawurlencode($returnPage) ?>" class="text-sm font-semibold text-blue-700 hover:text-blue-900">Edit payslip company details</a>
+                                </div>
+                                <div class="mt-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+                                    <div class="rounded-xl bg-gray-50 p-4">
+                                        <h4 class="text-sm font-semibold text-gray-900">SSS</h4>
+                                        <p class="mt-2 text-sm text-gray-700">Employee <?= $escape($formatPercent($sssRules['employee_rate'] ?? 5)) ?> · Employer <?= $escape($formatPercent($sssRules['employer_rate'] ?? 10)) ?></p>
+                                        <p class="mt-1 text-xs leading-5 text-gray-500">MSC ₱<?= $escape(number_format((float) ($sssRules['monthly_compensation']['minimum_msc'] ?? 5000), 0)) ?>–₱<?= $escape(number_format((float) ($sssRules['monthly_compensation']['maximum_msc'] ?? 35000), 0)) ?>; round to ₱<?= $escape(number_format((float) ($sssRules['monthly_compensation']['rounding_increment'] ?? 500), 0)) ?>. Employer EC: ₱10 below ₱15,000 MSC; ₱30 at or above.</p>
+                                    </div>
+                                    <div class="rounded-xl bg-gray-50 p-4">
+                                        <h4 class="text-sm font-semibold text-gray-900">PhilHealth</h4>
+                                        <p class="mt-2 text-sm text-gray-700">Total <?= $escape($formatPercent($philhealthRules['contribution_rate'] ?? 5)) ?> · Employee <?= $escape($formatPercent((float) ($philhealthRules['contribution_rate'] ?? 5) * (float) ($philhealthRules['employee_share_percent'] ?? 50) / 100)) ?> · Employer <?= $escape($formatPercent((float) ($philhealthRules['contribution_rate'] ?? 5) * (float) ($philhealthRules['employer_share_percent'] ?? 50) / 100)) ?></p>
+                                        <p class="mt-1 text-xs leading-5 text-gray-500">Monthly salary basis: ₱<?= $escape(number_format((float) ($philhealthRules['salary_floor'] ?? 10000), 0)) ?>–₱<?= $escape(number_format((float) ($philhealthRules['salary_ceiling'] ?? 100000), 0)) ?>. 2026+ rate still requires verification.</p>
+                                    </div>
+                                    <div class="rounded-xl bg-gray-50 p-4">
+                                        <h4 class="text-sm font-semibold text-gray-900">Pag-IBIG</h4>
+                                        <p class="mt-2 text-sm text-gray-700">Employee <?= $escape($formatPercent($pagibigRules['employee_low_rate'] ?? 1)) ?> at/below ₱<?= $escape(number_format((float) ($pagibigRules['employee_low_salary_threshold'] ?? 1500), 0)) ?>; <?= $escape($formatPercent($pagibigRules['employee_rate'] ?? 2)) ?> above · Employer <?= $escape($formatPercent($pagibigRules['employer_rate'] ?? 2)) ?></p>
+                                        <p class="mt-1 text-xs leading-5 text-gray-500">Monthly contribution salary basis capped at ₱<?= $escape(number_format((float) ($pagibigRules['salary_cap'] ?? 10000), 0)) ?>.</p>
+                                    </div>
+                                    <div class="rounded-xl bg-gray-50 p-4">
+                                        <h4 class="text-sm font-semibold text-gray-900">Work and time</h4>
+                                        <p class="mt-2 text-sm text-gray-700"><?= $escape((string) ($workPolicy['standard_workdays_per_month'] ?? '22')) ?> workdays/month · <?= $escape((string) ($workPolicy['hours_per_day'] ?? '8')) ?> hours/day</p>
+                                        <p class="mt-1 text-xs leading-5 text-gray-500">Daily-rate divisor: <?= $escape((string) ($workPolicy['daily_rate_divisor'] ?? '264')) ?>. Night differential <?= $escape($formatPercent($workPolicy['night_differential_percent'] ?? 10)) ?> (<?= $escape((string) ($workPolicy['night_start'] ?? '22:00')) ?>–<?= $escape((string) ($workPolicy['night_end'] ?? '06:00')) ?>).</p>
+                                    </div>
+                                </div>
+                                <div class="mt-4 grid gap-4 lg:grid-cols-2">
+                                    <div class="rounded-xl border border-gray-100 p-4">
+                                        <h4 class="text-sm font-semibold text-gray-900">Overtime multipliers</h4>
+                                        <ul class="mt-2 grid gap-1 text-xs text-gray-600 sm:grid-cols-2">
+                                            <?php foreach ([
+                                                'Ordinary' => 'ordinary',
+                                                'Rest day' => 'rest_day',
+                                                'Special non-working day' => 'special_non_working_day',
+                                                'Special non-working day on rest day' => 'special_day_on_rest_day',
+                                                'Regular holiday' => 'regular_holiday',
+                                                'Regular holiday on rest day' => 'regular_holiday_on_rest_day',
+                                            ] as $label => $rateKey): ?>
+                                                <?php $multiplier = $overtimeRates[$rateKey]['overtime'] ?? 0; ?>
+                                                <li><?= $escape($label) ?>: <?= $escape(number_format((float) $multiplier / 100, 2)) ?>×</li>
+                                            <?php endforeach; ?>
+                                        </ul>
+                                        <p class="mt-2 text-xs text-amber-800">The configured regular-holiday-on-rest-day rate is <?= $escape(number_format((float) ($overtimeRates['regular_holiday_on_rest_day']['overtime'] ?? 0) / 100, 2)) ?>×; your earlier stated double-holiday overtime rate was 3.90×. Confirm the intended classification before treating these as equivalent.</p>
+                                    </div>
+                                    <div class="rounded-xl border border-gray-100 p-4">
+                                        <h4 class="text-sm font-semibold text-gray-900">Withholding tax · semi-monthly</h4>
+                                        <?= $formatTaxBrackets($semiMonthlyTaxRules) ?>
+                                    </div>
+                                    <div class="rounded-xl border border-gray-100 p-4 lg:col-span-2">
+                                        <h4 class="text-sm font-semibold text-gray-900">Withholding tax · monthly</h4>
+                                        <?= $formatTaxBrackets($monthlyTaxRules) ?>
+                                    </div>
+                                </div>
+                                <p class="mt-4 text-xs leading-5 text-gray-500">Semi-monthly SSS, PhilHealth, and Pag-IBIG contributions are split 50/50 between cutoffs; monthly payroll applies the full contribution. Approved claims are reimbursed and excluded from taxable pay. Dependent HMO premiums are employee deductions split across the two cutoffs.</p>
+                            </section>
+                            <form method="post" action="index.php?page=settings&amp;section=payroll&amp;return_to=<?= rawurlencode($returnPage) ?>" class="mt-5 max-w-3xl rounded-2xl border border-gray-200 bg-white p-5 shadow-sm sm:p-7">
                                 <input type="hidden" name="csrf_token" value="<?= $escape($csrfToken) ?>"><input type="hidden" name="action" value="save_payroll">
                                 <input type="hidden" name="return_to" value="<?= $escape($returnPage) ?>">
-                                <h3 class="font-semibold text-gray-900">Payroll defaults</h3><p class="mt-1 text-sm text-gray-500">Set the default currency and pay schedule for payroll planning.</p>
+                                <h3 class="font-semibold text-gray-900">Payroll defaults</h3><p class="mt-1 text-sm text-gray-500">Configure the default currency and one supported cycle. Monthly payroll is reserved for groups Legal approves.</p>
                                 <div class="mt-5 grid gap-5 sm:grid-cols-2">
-                                    <label class="text-sm font-medium text-gray-700">Currency<select name="currency" class="mt-1 block w-full rounded-lg border border-gray-300 px-3 py-2.5 text-sm"><?php foreach (['PHP' => 'Philippine Peso (PHP)', 'USD' => 'US Dollar (USD)', 'EUR' => 'Euro (EUR)'] as $value => $label): ?><option value="<?= $value ?>" <?= ($payroll['currency'] ?? 'PHP') === $value ? 'selected' : '' ?>><?= $label ?></option><?php endforeach; ?></select></label>
-                                    <label class="text-sm font-medium text-gray-700">Pay frequency<select name="frequency" class="mt-1 block w-full rounded-lg border border-gray-300 px-3 py-2.5 text-sm"><?php foreach (['weekly' => 'Weekly', 'biweekly' => 'Biweekly', 'semi_monthly' => 'Semi-monthly', 'monthly' => 'Monthly'] as $value => $label): ?><option value="<?= $value ?>" <?= ($payroll['frequency'] ?? 'semi_monthly') === $value ? 'selected' : '' ?>><?= $label ?></option><?php endforeach; ?></select></label>
-                                    <label class="text-sm font-medium text-gray-700 sm:col-span-2">Pay day(s)<input name="pay_day" maxlength="20" required value="<?= $escape((string) ($payroll['pay_day'] ?? '15,30')) ?>" placeholder="e.g. 15,30 or Friday" class="mt-1 block w-full rounded-lg border border-gray-300 px-3 py-2.5 text-sm"><span class="mt-1 block text-xs font-normal text-gray-500">For semi-monthly schedules, enter both days separated by a comma.</span></label>
+                                    <label class="text-sm font-medium text-gray-700">Currency<input value="PHP" readonly class="mt-1 block w-full rounded-lg border border-gray-300 bg-gray-50 px-3 py-2.5 text-sm"></label>
+                                    <label class="text-sm font-medium text-gray-700">Pay frequency<select name="frequency" class="mt-1 block w-full rounded-lg border border-gray-300 px-3 py-2.5 text-sm"><?php foreach (['semi_monthly' => 'Semi-monthly', 'monthly' => 'Monthly (Legal-approved groups only)'] as $value => $label): ?><option value="<?= $value ?>" <?= ($payroll['frequency'] ?? 'semi_monthly') === $value ? 'selected' : '' ?>><?= $label ?></option><?php endforeach; ?></select></label>
                                 </div>
-                                <div class="mt-6 flex justify-end"><button type="submit" class="rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-700">Save payroll settings</button></div>
+                                <div class="mt-6 flex justify-end"><button type="submit" <?= $canEditPayrollConfiguration ? '' : 'disabled' ?> class="rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50">Save payroll settings</button></div>
                             </form>
+                            <section class="mt-5 rounded-2xl border border-gray-200 bg-white p-5 shadow-sm">
+                                <div class="flex flex-wrap items-start justify-between gap-3">
+                                    <div>
+                                        <h3 class="font-semibold text-gray-900">Pay schedule</h3>
+                                        <p class="mt-1 text-sm text-gray-500">Built-in draft schedule · Effective <?= $escape($payrollConfiguration['defaults']['effective_from'] ?? '') ?>. Saved policy versions do not change draft calculations.</p>
+                                    </div>
+                                </div>
+                                <div class="mt-4 grid gap-4 sm:grid-cols-2">
+                                    <div><h4 class="text-sm font-semibold text-gray-800">First cutoff</h4><p class="mt-1 text-xs leading-5 text-gray-600">1st–15th of each month. Attendance cutoff: 26th of the prior month through the 10th. Payday: 15th.</p></div>
+                                    <div><h4 class="text-sm font-semibold text-gray-800">Second cutoff</h4><p class="mt-1 text-xs leading-5 text-gray-600">16th through month-end. Attendance cutoff: 11th–25th. Payday: month-end.</p></div>
+                                    <p class="text-xs text-gray-500 sm:col-span-2">Paydays move to the preceding banking day when they fall on a weekend or configured non-banking holiday.</p>
+                                </div>
+                            </section>
+                            <section class="mt-5 rounded-2xl border border-gray-200 bg-white p-5 shadow-sm">
+                                <h3 class="font-semibold text-gray-900">Holiday calendars</h3>
+                                <p class="mt-1 text-sm text-gray-500">Holiday dates used by draft calculations. Calendar source and banking-day assumptions still require review.</p>
+                                <?php if (($payrollConfiguration['holidayCalendars'] ?? []) === []): ?>
+                                    <p class="mt-4 text-sm text-gray-600">No holiday calendars are configured.</p>
+                                <?php else: ?>
+                                    <div class="mt-4 space-y-3">
+                                        <?php foreach (($payrollConfiguration['holidayCalendars'] ?? []) as $calendar): ?>
+                                            <details class="rounded-lg border border-gray-100 p-4">
+                                                <summary class="cursor-pointer text-sm font-semibold text-gray-800"><?= (int) $calendar['calendar_year'] ?> calendar · <?= $escape($calendar['status']) ?> · effective <?= $escape($calendar['effective_from']) ?></summary>
+                                                <p class="mt-2 text-xs text-gray-500"><?= $escape($calendar['source_reference']) ?></p>
+                                                <ul class="mt-3 grid gap-1 text-xs text-gray-700 sm:grid-cols-2"><?php foreach (($calendar['holidays'] ?? []) as $holiday): ?><li><?= $escape($holiday['holiday_date']) ?> · <?= $escape($holiday['holiday_name']) ?> · <?= $escape($holiday['holiday_type']) ?></li><?php endforeach; ?></ul>
+                                            </details>
+                                        <?php endforeach; ?>
+                                    </div>
+                                <?php endif; ?>
+                            </section>
+                            <section class="mt-5 overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-sm">
+                                <div class="border-b border-gray-100 px-5 py-4">
+                                    <h3 class="font-semibold text-gray-900">Saved statutory rate versions</h3>
+                                    <p class="mt-1 text-xs text-gray-500">These records are for review; draft calculations use the built-in values summarized above.</p>
+                                </div>
+                                <div class="overflow-x-auto">
+                                    <table class="min-w-full divide-y divide-gray-100 text-left text-xs">
+                                        <thead class="bg-gray-50 text-gray-500"><tr><th class="px-4 py-3">Rate</th><th class="px-4 py-3">Version</th><th class="px-4 py-3">Effective</th><th class="px-4 py-3">Status</th><th class="px-4 py-3">Reference</th></tr></thead>
+                                        <tbody class="divide-y divide-gray-100">
+                                            <?php foreach (($payrollConfiguration['rates'] ?? []) as $rate): ?>
+                                                <tr>
+                                                    <td class="px-4 py-3 font-medium text-gray-800"><?= $escape(strtoupper(str_replace('_', ' ', (string) $rate['rate_kind']))) ?></td>
+                                                    <td class="px-4 py-3">v<?= (int) $rate['version_number'] ?></td>
+                                                    <td class="px-4 py-3"><?= $escape($rate['effective_from']) ?></td>
+                                                    <td class="px-4 py-3"><?= $escape($rate['status']) ?></td>
+                                                    <td class="px-4 py-3"><?= $escape($rate['issuance_reference']) ?></td>
+                                                </tr>
+                                            <?php endforeach; ?>
+                                            <?php if (($payrollConfiguration['rates'] ?? []) === []): ?><tr><td colspan="5" class="px-4 py-4 text-gray-500">No saved rate versions are available.</td></tr><?php endif; ?>
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </section>
                         <?php elseif ($section === 'compensation'): ?>
                             <?php if (($compensationPage['migrationRequired'] ?? false) === true): ?>
                                 <div role="alert" class="mt-6 rounded-xl border border-amber-200 bg-amber-50 p-5 text-sm text-amber-900">Apply <code>database/007_compensation_migration.sql</code> to enable salary structures and merit matrices.</div>
                             <?php elseif (is_array($compensationPage['flash'] ?? null)): ?>
-                                <?php $compensationFlash = $compensationPage['flash']; ?>
-                                <div role="<?= ($compensationFlash['type'] ?? '') === 'success' ? 'status' : 'alert' ?>" class="mt-6 rounded-xl border px-4 py-3 text-sm <?= ($compensationFlash['type'] ?? '') === 'success' ? 'border-emerald-200 bg-emerald-50 text-emerald-800' : 'border-rose-200 bg-rose-50 text-rose-800' ?>">
-                                    <?= $escape((string) ($compensationFlash['message'] ?? '')) ?>
-                                </div>
+                                <?php $notice = $compensationPage['flash']; require __DIR__ . '/../partials/flash_notice.php'; ?>
                             <?php endif; ?>
                             <?php if (!(($compensationPage['migrationRequired'] ?? false) === true)): ?>
                                 <nav class="mt-8 flex gap-2 overflow-x-auto border-b border-gray-200" aria-label="Compensation settings sections">

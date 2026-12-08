@@ -120,12 +120,12 @@ class CompensationController
                 $archivedMatrixBands[(int) $band['matrix_id']][] = $band;
             }
             $requestedTab = $_GET['tab'] ?? '';
-            $allowedTabs = $settingsContext ? ['structure', 'matrix', 'employees'] : ['structure', 'matrix', 'cycles'];
+            $allowedTabs = $settingsContext ? ['structure', 'matrix', 'employees'] : ['cycles'];
             $activeTab = is_string($requestedTab) && in_array($requestedTab, $allowedTabs, true)
                 ? $requestedTab
                 : ($settingsContext
                     ? 'structure'
-                    : (($selectedCycle !== null || $editCycle !== null) ? 'cycles' : 'structure'));
+                    : 'cycles');
             if ($activeTab !== 'cycles') {
                 $selectedCycle = null;
                 $recommendations = [];
@@ -495,7 +495,7 @@ class CompensationController
             'recommendations' => [],
             'exclusions' => [],
             'recommendationCounts' => [],
-            'activeTab' => 'structure',
+            'activeTab' => 'cycles',
             'managerCycles' => [],
             'managerCycle' => null,
             'managerRecommendations' => [],

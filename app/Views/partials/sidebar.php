@@ -1,4 +1,10 @@
 <?php
+$currentUser = $_SESSION['user'] ?? [];
+$userRole = is_array($currentUser) ? ($currentUser['role'] ?? null) : null;
+require_once __DIR__ . '/../../Services/RoleAccess.php';
+$isManager = RoleAccess::isManager($userRole);
+$isSuperadmin = $userRole === 'superadmin';
+$homePage = RoleAccess::homePage($userRole) ?? 'dashboard';
 $activePage = isset($currentPage) && is_string($currentPage)
     ? $currentPage
     : (isset($_GET['page']) && is_string($_GET['page']) ? $_GET['page'] : 'dashboard');
@@ -7,7 +13,7 @@ $activePage = isset($currentPage) && is_string($currentPage)
     <nav class="flex-1 space-y-1 overflow-y-auto px-3 py-3" aria-label="Main navigation">
         <p class="sidebar-label mb-2 mt-1 px-3 text-[10px] font-semibold uppercase tracking-wider text-gray-400">Main</p>
 
-        <a href="index.php?page=dashboard" data-tooltip="Dashboard" aria-label="Dashboard" aria-current="<?= $activePage === 'dashboard' ? 'page' : 'false' ?>" class="sidebar-link flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors <?= $activePage === 'dashboard' ? 'bg-blue-50 text-blue-600' : 'text-gray-600 hover:bg-gray-50' ?>">
+        <a href="index.php?page=<?= rawurlencode($homePage) ?>" data-tooltip="Dashboard" aria-label="Dashboard" aria-current="<?= in_array($activePage, ['dashboard', 'admin_dashboard', 'superadmin_dashboard', 'manager_dashboard'], true) ? 'page' : 'false' ?>" class="sidebar-link flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors <?= in_array($activePage, ['dashboard', 'admin_dashboard', 'superadmin_dashboard', 'manager_dashboard'], true) ? 'bg-blue-50 text-blue-600' : 'text-gray-600 hover:bg-gray-50' ?>">
             <i class="bi bi-grid-1x2-fill sidebar-icon" aria-hidden="true"></i><span class="sidebar-label whitespace-nowrap">Dashboard</span>
         </a>
 
@@ -32,6 +38,12 @@ $activePage = isset($currentPage) && is_string($currentPage)
         <a href="index.php?page=analytics" data-tooltip="HR Analytics" aria-label="HR Analytics" aria-current="<?= $activePage === 'analytics' ? 'page' : 'false' ?>" class="sidebar-link flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors <?= $activePage === 'analytics' ? 'bg-blue-50 text-blue-600' : 'text-gray-600 hover:bg-gray-50' ?>">
             <i class="bi bi-bar-chart-line sidebar-icon" aria-hidden="true"></i><span class="sidebar-label whitespace-nowrap">HR Analytics</span>
         </a>
+
+        <?php if ($isSuperadmin): ?>
+            <a href="index.php?page=users" data-tooltip="USERS" aria-label="USERS" aria-current="<?= $activePage === 'users' ? 'page' : 'false' ?>" class="sidebar-link flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors <?= $activePage === 'users' ? 'bg-blue-50 text-blue-600' : 'text-gray-600 hover:bg-gray-50' ?>">
+                <i class="bi bi-people-fill sidebar-icon" aria-hidden="true"></i><span class="sidebar-label whitespace-nowrap">USERS</span>
+            </a>
+        <?php endif; ?>
     </nav>
 
     <div class="border-t border-gray-100 p-3">

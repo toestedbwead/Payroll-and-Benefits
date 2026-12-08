@@ -37,6 +37,7 @@ class AuthService
             'name' => $user['name'],
             'email' => $user['email'],
             'role' => $user['role'],
+            'employee_id' => isset($user['employee_id']) ? (int) $user['employee_id'] : null,
         ];
     }
 }

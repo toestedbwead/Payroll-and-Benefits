@@ -84,6 +84,22 @@
         const signOutDialog = document.getElementById('signOutDialog');
         const cancelSignOut = document.getElementById('cancelSignOut');
 
+        const dismissToast = (toast) => {
+            if (toast.dataset.closing === 'true') {
+                return;
+            }
+            toast.dataset.closing = 'true';
+            toast.classList.add('translate-y-2', 'opacity-0');
+            window.setTimeout(() => toast.remove(), 200);
+        };
+        document.querySelectorAll('[data-auto-dismiss-toast]').forEach((toast) => {
+            const dismissButton = toast.querySelector('[data-dismiss-toast]');
+            if (dismissButton) {
+                dismissButton.addEventListener('click', () => dismissToast(toast));
+            }
+            window.setTimeout(() => dismissToast(toast), 5000);
+        });
+
         const closeMenus = () => {
             notificationMenu.classList.add('hidden');
             profileMenu.classList.add('hidden');

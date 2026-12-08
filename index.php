@@ -9,9 +9,15 @@ session_set_cookie_params([
 ]);
 session_start();
 
+require_once __DIR__ . '/app/Services/RoleAccess.php';
+
 $pages = [
     'login' => __DIR__ . '/app/Views/pages/login.php',
     'dashboard' => __DIR__ . '/app/Views/pages/dashboard.php',
+    'superadmin_dashboard' => __DIR__ . '/app/Views/pages/superadmin_dashboard.php',
+    'admin_dashboard' => __DIR__ . '/app/Views/pages/admin_dashboard.php',
+    'manager_dashboard' => __DIR__ . '/app/Views/pages/manager_dashboard.php',
+    'users' => __DIR__ . '/app/Views/pages/users.php',
     'payroll' => __DIR__ . '/app/Views/pages/payroll.php',
     'compensation' => __DIR__ . '/app/Views/pages/compensation.php',
     'claims' => __DIR__ . '/app/Views/pages/claims.php',
@@ -40,7 +46,7 @@ $settingsReturnPage = is_string($returnPageInput)
 
 if (
     !is_string($currentPage)
-    || (!in_array($currentPage, ['logout', 'claim_receipt', 'benefits_export', 'benefits_birth_certificate', 'benefits_employee_search'], true) && !isset($pages[$currentPage]))
+    || (!in_array($currentPage, ['logout', 'claim_receipt', 'benefits_export', 'benefits_birth_certificate', 'benefits_employee_search', 'payroll_api'], true) && !isset($pages[$currentPage]))
 ) {
     http_response_code(404);
     exit('Page not found.');
@@ -79,9 +85,30 @@ if ($currentPage === 'login') {
     exit;
 }
 
+if ($currentPage === 'payroll_api') {
+    require_once __DIR__ . '/app/Controllers/PayrollApiController.php';
+    PayrollApiController::handleRequest();
+}
+
 if (!isset($_SESSION['user'])) {
     header('Location: index.php?page=login');
     exit;
+}
+
+$role = $_SESSION['user']['role'] ?? null;
+if ($currentPage === 'dashboard') {
+    $homePage = RoleAccess::homePage($role);
+    if ($homePage === null) {
+        http_response_code(403);
+        exit('Your account does not have an assigned workspace.');
+    }
+    header('Location: index.php?page=' . rawurlencode($homePage));
+    exit;
+}
+
+if (!RoleAccess::canAccessPage($role, $currentPage)) {
+    http_response_code(403);
+    exit('Your account is not allowed to access this page.');
 }
 
 if ($currentPage === 'claim_receipt') {
@@ -110,6 +137,19 @@ if (!isset($_SESSION['csrf_token'])) {
 
 header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
 header('Pragma: no-cache');
+
+if ($currentPage === 'users') {
+    require_once __DIR__ . '/app/Controllers/UserManagementController.php';
+    if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'GET' && ($_GET['action'] ?? null) === 'employee_activity') {
+        UserManagementController::employeeActivity();
+    }
+    $usersPageData = UserManagementController::handleRequest();
+}
+
+if ($currentPage === 'payroll') {
+    require_once __DIR__ . '/app/Controllers/PayrollController.php';
+    $payrollPageData = PayrollController::handleRequest();
+}
 
 if ($currentPage === 'claims') {
     require_once __DIR__ . '/app/Controllers/ClaimsController.php';

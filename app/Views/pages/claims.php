@@ -39,7 +39,7 @@ $expenseThresholds = is_array($claimsThresholds ?? null) ? $claimsThresholds : [
                 <div class="flex flex-wrap items-start justify-between gap-4">
                     <div>
                         <h2 class="text-2xl font-bold text-gray-900">Claims & Reimbursement</h2>
-                        <p class="mt-1 text-sm text-gray-500">Review expense requests submitted by employees through ESS.</p>
+                        <p class="mt-1 text-sm text-gray-500">Review and manage locally recorded employee reimbursement requests.</p>
                     </div>
                 </div>
 
@@ -53,9 +53,7 @@ $expenseThresholds = is_array($claimsThresholds ?? null) ? $claimsThresholds : [
                 </div>
 
                 <?php if (is_array($flash)): ?>
-                    <div role="<?= ($flash['type'] ?? '') === 'success' ? 'status' : 'alert' ?>" class="rounded-xl border px-4 py-3 text-sm <?= ($flash['type'] ?? '') === 'success' ? 'border-emerald-200 bg-emerald-50 text-emerald-800' : 'border-rose-200 bg-rose-50 text-rose-800' ?>">
-                        <?= $escape((string) ($flash['message'] ?? '')) ?>
-                    </div>
+                    <?php $notice = $flash; require __DIR__ . '/../partials/flash_notice.php'; ?>
                 <?php endif; ?>
 
                 <section id="claimsQueuePanel" role="tabpanel" aria-labelledby="claimsQueueTab" class="space-y-6">

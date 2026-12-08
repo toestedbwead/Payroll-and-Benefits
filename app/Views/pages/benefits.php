@@ -57,9 +57,7 @@ $dependentRatesJson = $escape(json_encode($dependentRatesByTier, JSON_THROW_ON_E
                 </div>
 
                 <?php if (is_array($flash) && !($hmo['loadError'] ?? false)): ?>
-                    <div role="<?= ($flash['type'] ?? '') === 'success' ? 'status' : 'alert' ?>" class="rounded-xl border px-4 py-3 text-sm <?= ($flash['type'] ?? '') === 'success' ? 'border-emerald-200 bg-emerald-50 text-emerald-800' : 'border-rose-200 bg-rose-50 text-rose-800' ?>">
-                        <?= $escape((string) ($flash['message'] ?? '')) ?>
-                    </div>
+                    <?php $notice = $flash; require __DIR__ . '/../partials/flash_notice.php'; ?>
                 <?php endif; ?>
 
                 <?php if (!($hmo['canManage'] ?? false)): ?>

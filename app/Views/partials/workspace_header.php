@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/../../Services/RoleAccess.php';
 $currentUser = $_SESSION['user'] ?? [];
 $userName = isset($currentUser['name']) && is_string($currentUser['name']) ? $currentUser['name'] : 'User';
 $userEmail = isset($currentUser['email']) && is_string($currentUser['email']) ? $currentUser['email'] : '';
@@ -17,7 +18,7 @@ $headerSettingsSection = isset($currentPage) && is_string($currentPage)
     : 'organization';
 ?>
 <header class="sticky top-0 z-20 flex h-16 shrink-0 items-center justify-between border-b border-gray-200 bg-white px-5 sm:px-8">
-    <a href="index.php?page=dashboard" class="flex min-w-0 items-center gap-3" aria-label="Payroll & Benefits home">
+    <a href="index.php?page=<?= rawurlencode(RoleAccess::homePage($currentUser['role'] ?? null) ?? 'dashboard') ?>" class="flex min-w-0 items-center gap-3" aria-label="Payroll & Benefits home">
         <img src="public/assets/priority-handling-mark.png" alt="" class="h-10 w-10 shrink-0 object-contain">
         <span class="hidden text-sm font-semibold text-gray-900 sm:inline">Payroll &amp; Benefits</span>
     </a>

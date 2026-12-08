@@ -4,7 +4,7 @@ preventDirectViewAccess(__FILE__);
 $pageData = isset($compensationPageData) && is_array($compensationPageData) ? $compensationPageData : [];
 $escape = static fn (mixed $value): string => htmlspecialchars((string) $value, ENT_QUOTES, 'UTF-8');
 $csrfToken = isset($_SESSION['csrf_token']) && is_string($_SESSION['csrf_token']) ? $_SESSION['csrf_token'] : '';
-$activeTab = is_string($pageData['activeTab'] ?? null) ? $pageData['activeTab'] : 'structure';
+$activeTab = is_string($pageData['activeTab'] ?? null) ? $pageData['activeTab'] : 'cycles';
 $salaryStructures = $pageData['salaryStructures'] ?? [];
 $meritMatrices = $pageData['meritMatrices'] ?? [];
 $archivedStructureGrades = $pageData['archivedStructureGrades'] ?? [];
@@ -101,10 +101,7 @@ $cycleValues = is_array($editCycle) ? $editCycle : [
                             <p class="mt-1 text-sm text-gray-500">Review and submit recommendations for your direct reports only.</p>
                         </div>
                         <?php if (is_array($pageData['flash'] ?? null)): ?>
-                            <?php $flash = $pageData['flash']; ?>
-                            <div role="status" class="rounded-lg border px-4 py-3 text-sm <?= ($flash['type'] ?? '') === 'success' ? 'border-green-200 bg-green-50 text-green-800' : 'border-red-200 bg-red-50 text-red-800' ?>">
-                                <?= $escape($flash['message'] ?? '') ?>
-                            </div>
+                            <?php $notice = $pageData['flash']; require __DIR__ . '/../partials/flash_notice.php'; ?>
                         <?php endif; ?>
                         <?php if (($pageData['workflowMigrationRequired'] ?? false) === true): ?>
                             <div class="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">Manager review requires <code>database/008_compensation_workflow_migration.sql</code> and <code>database/009_department_migration.sql</code>.</div>
@@ -214,14 +211,11 @@ $cycleValues = is_array($editCycle) ? $editCycle : [
                 <div class="mx-auto max-w-7xl space-y-6">
                     <div>
                         <h2 class="text-2xl font-bold text-gray-900">Compensation Planning</h2>
-                        <p class="mt-1 text-sm text-gray-500">Review current salary and merit structures, and manage compensation cycles.</p>
+                        <p class="mt-1 text-sm text-gray-500">Manage compensation cycles, approvals, and recommendations.</p>
                     </div>
 
                     <?php if (is_array($pageData['flash'] ?? null)): ?>
-                        <?php $flash = $pageData['flash']; ?>
-                        <div role="status" class="rounded-lg border px-4 py-3 text-sm <?= ($flash['type'] ?? '') === 'success' ? 'border-green-200 bg-green-50 text-green-800' : 'border-red-200 bg-red-50 text-red-800' ?>">
-                            <?= $escape($flash['message'] ?? '') ?>
-                        </div>
+                        <?php $notice = $pageData['flash']; require __DIR__ . '/../partials/flash_notice.php'; ?>
                     <?php endif; ?>
 
                     <?php if (($pageData['migrationRequired'] ?? false) === true): ?>
@@ -238,8 +232,6 @@ $cycleValues = is_array($editCycle) ? $editCycle : [
 
                     <nav class="flex gap-2 overflow-x-auto border-b border-gray-200" role="tablist" aria-label="Compensation workspace">
                         <?php foreach ([
-                            'structure' => ['Salary structure', 'bi-diagram-3'],
-                            'matrix' => ['Merit matrix', 'bi-grid-3x3'],
                             'cycles' => ['Cycles & approvals', 'bi-calendar2-check'],
                         ] as $tabKey => [$tabLabel, $tabIcon]): ?>
                             <?php $tabSelected = $activeTab === $tabKey; ?>
@@ -504,6 +496,7 @@ $cycleValues = is_array($editCycle) ? $editCycle : [
                                                 </label>
                                                 <label class="text-sm font-medium text-gray-700">Effective date
                                                     <input type="date" name="effective_date" required value="<?= $escape($cycleValues['effective_date']) ?>" class="mt-1.5 block w-full rounded-lg border border-gray-300 bg-white px-3 py-2.5 text-sm shadow-sm focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-100">
+                                                    <span class="mt-1 block text-xs font-normal text-gray-500">Choose any date, including mid-year. Approved recommendations flow into payroll; mid-cutoff changes are prorated by scheduled workdays across that month.</span>
                                                 </label>
                                                 <label class="text-sm font-medium text-gray-700">Eligibility cutoff
                                                     <input type="date" name="eligibility_cutoff_date" required value="<?= $escape($cycleValues['eligibility_cutoff_date']) ?>" class="mt-1.5 block w-full rounded-lg border border-gray-300 bg-white px-3 py-2.5 text-sm shadow-sm focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-100">

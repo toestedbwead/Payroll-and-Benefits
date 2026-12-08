@@ -1,6 +1,7 @@
 <?php
 
 require_once __DIR__ . '/../Repositories/SettingsRepository.php';
+require_once __DIR__ . '/../Repositories/PayrollConfigurationRepository.php';
 require_once __DIR__ . '/../../config/database.php';
 
 class SettingsController
@@ -16,6 +17,10 @@ class SettingsController
         'organization' => [
             'name' => 'Priority Handling Inc',
             'business_location' => 'Philippines',
+            'address' => '',
+            'city' => '',
+            'province' => '',
+            'postal_code' => '',
             'industry' => '',
             'tax_id' => '',
             'email' => '',
@@ -25,7 +30,7 @@ class SettingsController
         'payroll' => [
             'currency' => 'PHP',
             'frequency' => 'semi_monthly',
-            'pay_day' => '15,30',
+            'pay_day' => '15,last',
         ],
         'compensation' => [
             'standard_weekly_hours' => 40,
@@ -55,6 +60,7 @@ class SettingsController
                 'compensation' => self::DEFAULTS['compensation'],
                 'claimsThresholds' => self::CLAIM_CATEGORIES,
                 'workLocations' => [],
+                'payrollConfiguration' => null,
             ];
         }
 
@@ -67,34 +73,103 @@ class SettingsController
 
         try {
             $repository = new SettingsRepository(getDatabaseConnection());
-            $thresholds = $repository->get('claims_thresholds', self::CLAIM_CATEGORIES);
+            $payrollConfiguration = null;
+            $payrollConfigurationError = null;
+            $settingsPersistenceError = null;
+            if ($section === 'payroll') {
+                try {
+                    $actorId = filter_var($user['id'] ?? null, FILTER_VALIDATE_INT);
+                    if ($actorId === false || $actorId === null || $actorId < 1) {
+                        throw new RuntimeException('The settings session has no valid user ID.');
+                    }
+                    $configurationRepository = new PayrollConfigurationRepository(getDatabaseConnection());
+                    $configurationRepository->ensureDevelopmentDefaults($actorId);
+                    $payrollConfiguration = $configurationRepository->getDevelopmentConfiguration();
+                    $payrollConfiguration['draftCalculationRates'] = PayrollDevelopmentDefaults::rates();
+                } catch (PDOException | RuntimeException | JsonException $exception) {
+                    error_log('Payroll configuration load error: ' . $exception->getMessage());
+                    $payrollConfigurationError = 'Payroll configuration is unavailable. Verify database connectivity and apply settings migration 006 plus the driver-specific payroll migrations 012–017 in order. Built-in draft defaults are shown below; editing is disabled until settings can be saved.';
+                    $payrollConfiguration = self::developmentConfigurationFallback();
+                }
+            }
+            try {
+                $organization = $repository->get('organization', self::DEFAULTS['organization']);
+                $payroll = $repository->get('payroll', self::DEFAULTS['payroll']);
+                $compensation = $repository->get('compensation', self::DEFAULTS['compensation']);
+                $thresholds = $repository->get('claims_thresholds', self::CLAIM_CATEGORIES);
+            } catch (PDOException | JsonException $exception) {
+                error_log('Settings values load error: ' . $exception->getMessage());
+                $settingsPersistenceError = 'Settings migration 006 or database access is unavailable. Built-in values are shown; changes cannot be saved until the settings schema is available.';
+                $organization = self::DEFAULTS['organization'];
+                $payroll = self::DEFAULTS['payroll'];
+                $compensation = self::DEFAULTS['compensation'];
+                $thresholds = self::CLAIM_CATEGORIES;
+            }
             foreach (self::CLAIM_CATEGORIES as $category => $defaults) {
                 $thresholds[$category] = array_replace($defaults, $thresholds[$category] ?? []);
+            }
+            $workLocations = [];
+            if ($section === 'work_locations') {
+                try {
+                    $workLocations = $repository->listWorkLocations();
+                } catch (PDOException $exception) {
+                    error_log('Work locations load error: ' . $exception->getMessage());
+                    $settingsPersistenceError = 'Settings migration 006 or database access is unavailable. Work locations cannot be loaded or saved yet.';
+                }
             }
 
             return [
                 'canManage' => true,
                 'loadError' => false,
                 'flash' => is_array($flash) ? $flash : null,
-                'organization' => $repository->get('organization', self::DEFAULTS['organization']),
-                'payroll' => $repository->get('payroll', self::DEFAULTS['payroll']),
-                'compensation' => $repository->get('compensation', self::DEFAULTS['compensation']),
+                'organization' => $organization,
+                'payroll' => $payroll,
+                'compensation' => $compensation,
                 'claimsThresholds' => $thresholds,
-                'workLocations' => $repository->listWorkLocations(),
+                'workLocations' => $workLocations,
+                'payrollConfiguration' => $payrollConfiguration,
+                'payrollConfigurationError' => $payrollConfigurationError,
+                'settingsPersistenceError' => $settingsPersistenceError,
             ];
-        } catch (PDOException $exception) {
+        } catch (PDOException | RuntimeException | JsonException $exception) {
             error_log('Settings load database error: ' . $exception->getMessage());
+            $loadMessage = $section === 'payroll'
+                ? 'Payroll settings could not be loaded. Check database connectivity and apply settings migration 006 and the driver-specific payroll migrations 012 through 017 in order.'
+                : 'Settings could not be loaded. Apply the settings migration and check the database connection.';
             return [
                 'canManage' => true,
                 'loadError' => true,
-                'flash' => ['type' => 'error', 'message' => 'Settings could not be loaded. Apply the settings migration and check the database connection.'],
+                'flash' => ['type' => 'error', 'message' => $loadMessage],
                 'organization' => self::DEFAULTS['organization'],
                 'payroll' => self::DEFAULTS['payroll'],
                 'compensation' => self::DEFAULTS['compensation'],
                 'claimsThresholds' => self::CLAIM_CATEGORIES,
                 'workLocations' => [],
+                'payrollConfiguration' => null,
+                'payrollConfigurationError' => null,
+                'settingsPersistenceError' => null,
             ];
         }
+    }
+
+    private static function developmentConfigurationFallback(): array
+    {
+        return [
+            'defaultGroup' => null,
+            'rates' => [],
+            'schedules' => [],
+            'earningTypes' => [],
+            'earningTypeVersions' => [],
+            'holidayCalendars' => [],
+            'policyVersion' => null,
+            'policyVersions' => [],
+            'defaults' => PayrollDevelopmentDefaults::settings(),
+            'draftCalculationRates' => PayrollDevelopmentDefaults::rates(),
+            'productionReadiness' => [
+                'ready' => false,
+                'blockers' => ['Database-backed payroll settings are unavailable; apply the required migrations before saving policy versions.'],
+            ],
+        ];
     }
 
     public static function getClaimsThresholds(): array
@@ -123,6 +198,10 @@ class SettingsController
                 $repository->save('organization', [
                     'name' => self::requiredString('name', 160),
                     'business_location' => self::requiredString('business_location', 120),
+                    'address' => self::optionalString('address', 255),
+                    'city' => self::optionalString('city', 100),
+                    'province' => self::optionalString('province', 100),
+                    'postal_code' => self::optionalString('postal_code', 20),
                     'industry' => self::optionalString('industry', 120),
                     'tax_id' => self::optionalString('tax_id', 80),
                     'email' => self::emailString('email'),
@@ -133,12 +212,95 @@ class SettingsController
             }
 
             if ($action === 'save_payroll') {
+                $frequency = self::choice('frequency', ['semi_monthly', 'monthly']);
+                $actorId = filter_var($_SESSION['user']['id'] ?? null, FILTER_VALIDATE_INT);
+                if ($actorId === false || $actorId === null || $actorId < 1) {
+                    throw new InvalidArgumentException('A valid settings actor is required.');
+                }
+                $configurationRepository = new PayrollConfigurationRepository(getDatabaseConnection());
+                $configurationRepository->ensureDevelopmentDefaults($actorId);
+                $configuration = $configurationRepository->getDevelopmentConfiguration();
+                $policy = $configuration['policyVersion']['policy'] ?? PayrollDevelopmentDefaults::settings();
+                $policy['frequency'] = $frequency;
+                $policy['effective_from'] = date('Y-m-d');
+                $configurationRepository->savePolicyDraft($policy, $actorId);
                 $repository->save('payroll', [
-                    'currency' => self::choice('currency', ['PHP', 'USD', 'EUR']),
-                    'frequency' => self::choice('frequency', ['weekly', 'biweekly', 'semi_monthly', 'monthly']),
-                    'pay_day' => self::requiredString('pay_day', 20),
+                    'currency' => 'PHP',
+                    'frequency' => $frequency,
+                    'pay_day' => $frequency === 'semi_monthly' ? '15,last' : 'last',
                 ]);
                 self::redirect('payroll', 'Payroll settings saved.');
+            }
+
+            if ($action === 'save_payroll_policy') {
+                $actorId = filter_var($_SESSION['user']['id'] ?? null, FILTER_VALIDATE_INT);
+                if ($actorId === false || $actorId === null || $actorId < 1) {
+                    throw new InvalidArgumentException('A valid settings actor is required.');
+                }
+                $policyJson = self::requiredString('policy_json', 100000);
+                try {
+                    $policy = json_decode($policyJson, true, 512, JSON_THROW_ON_ERROR);
+                } catch (JsonException) {
+                    throw new InvalidArgumentException('Enter valid payroll policy JSON.');
+                }
+                if (!is_array($policy)) {
+                    throw new InvalidArgumentException('The policy must be a JSON object.');
+                }
+                (new PayrollConfigurationRepository(getDatabaseConnection()))->savePolicyDraft($policy, $actorId);
+                $repository->save('payroll', [
+                    'currency' => 'PHP',
+                    'frequency' => $policy['frequency'],
+                    'pay_day' => $policy['frequency'] === 'semi_monthly' ? '15,last' : 'last',
+                ]);
+                self::redirect('payroll', 'A new payroll policy draft was saved. It is not approved for live payroll.');
+            }
+
+            if ($action === 'save_payroll_rate') {
+                $actorId = filter_var($_SESSION['user']['id'] ?? null, FILTER_VALIDATE_INT);
+                if ($actorId === false || $actorId === null || $actorId < 1) {
+                    throw new InvalidArgumentException('A valid settings actor is required.');
+                }
+                $rulesJson = self::requiredString('rules_json', 100000);
+                try {
+                    $rules = json_decode($rulesJson, true, 512, JSON_THROW_ON_ERROR);
+                } catch (JsonException) {
+                    throw new InvalidArgumentException('Enter valid statutory rate JSON.');
+                }
+                if (!is_array($rules)) {
+                    throw new InvalidArgumentException('Rate rules must be a JSON object.');
+                }
+                (new PayrollConfigurationRepository(getDatabaseConnection()))->saveRateDraft(
+                    self::requiredString('rate_kind', 30),
+                    self::requiredString('effective_from', 10),
+                    self::requiredString('issuance_reference', 255),
+                    $rules,
+                    $actorId
+                );
+                self::redirect('payroll', 'A new statutory rate draft was saved. It is not approved for live payroll.');
+            }
+
+            if ($action === 'save_payroll_holiday_calendar') {
+                $actorId = filter_var($_SESSION['user']['id'] ?? null, FILTER_VALIDATE_INT);
+                if ($actorId === false || $actorId === null || $actorId < 1) {
+                    throw new InvalidArgumentException('A valid settings actor is required.');
+                }
+                $holidayJson = self::requiredString('holidays_json', 100000);
+                try {
+                    $holidays = json_decode($holidayJson, true, 512, JSON_THROW_ON_ERROR);
+                } catch (JsonException) {
+                    throw new InvalidArgumentException('Enter valid holiday calendar JSON.');
+                }
+                if (!is_array($holidays)) {
+                    throw new InvalidArgumentException('Holiday calendar data must be a JSON list.');
+                }
+                (new PayrollConfigurationRepository(getDatabaseConnection()))->saveHolidayCalendarDraft(
+                    self::number('calendar_year', 2020, 2100),
+                    self::requiredString('calendar_effective_from', 10),
+                    self::requiredString('calendar_reference', 255),
+                    $holidays,
+                    $actorId
+                );
+                self::redirect('payroll', 'A new holiday calendar draft was saved. It is not approved for live payroll.');
             }
 
             if ($action === 'save_compensation') {
